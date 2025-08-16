@@ -35,24 +35,26 @@ export default function Dashboard() {
     <div className="min-h-screen bg-gray-50">
       <Header />
       <div className="flex">
-        <Sidebar />
-        <main className="flex-1 p-6">
+        <div className="hidden lg:block">
+          <Sidebar />
+        </div>
+        <main className="flex-1 p-4 lg:p-6">
           <div className="mb-8">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between mb-6 space-y-4 lg:space-y-0">
               <div>
-                <h2 className="text-3xl font-bold text-gray-900">Asset Inventory Dashboard</h2>
-                <p className="text-gray-600 mt-1">Monitor and manage your operational technology assets following CISA guidelines</p>
+                <h2 className="text-2xl lg:text-3xl font-bold text-gray-900">Asset Inventory Dashboard</h2>
+                <p className="text-gray-600 mt-1 text-sm lg:text-base">Monitor and manage your operational technology assets following CISA guidelines</p>
               </div>
-              <div className="flex space-x-3">
+              <div className="flex flex-col sm:flex-row space-y-2 sm:space-y-0 sm:space-x-3">
                 <button 
-                  className="bg-white border border-gray-300 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50" 
+                  className="bg-white border border-gray-300 px-4 py-2 rounded-lg text-sm font-medium text-gray-700 hover:bg-gray-50 flex items-center justify-center" 
                   onClick={() => window.open('/api/export/assets/csv', '_blank')}
                   data-testid="button-export"
                 >
                   <i className="fas fa-download mr-2"></i>Export Data
                 </button>
                 <button 
-                  className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700" 
+                  className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 flex items-center justify-center" 
                   onClick={() => setShowAssetModal(true)}
                   data-testid="button-add-asset"
                 >
@@ -66,9 +68,13 @@ export default function Dashboard() {
 
           <ProcessTracker />
 
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-            <AssetList assets={assets} isLoading={assetsLoading} />
-            <ActivityPanel activities={activities} onAddAsset={() => setShowAssetModal(true)} />
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 lg:gap-8">
+            <div className="xl:col-span-2">
+              <AssetList assets={assets} isLoading={assetsLoading} />
+            </div>
+            <div>
+              <ActivityPanel activities={activities} onAddAsset={() => setShowAssetModal(true)} />
+            </div>
           </div>
         </main>
       </div>

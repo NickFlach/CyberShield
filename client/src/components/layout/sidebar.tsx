@@ -65,11 +65,26 @@ const complianceItems = [
   },
 ];
 
-export default function Sidebar() {
+export default function Sidebar({ className, onNavigate }: { className?: string; onNavigate?: () => void }) {
   const [location] = useLocation();
 
+  const handleNavigation = () => {
+    onNavigate?.();
+  };
+
   return (
-    <aside className="w-64 bg-white border-r border-gray-200 min-h-screen">
+    <aside className={cn("w-64 bg-white border-r border-gray-200 min-h-screen", className)}>
+      <div className="p-4 border-b border-gray-200 lg:hidden">
+        <div className="flex items-center space-x-3">
+          <div className="bg-primary p-2 rounded-lg">
+            <i className="fas fa-shield-alt text-white text-lg"></i>
+          </div>
+          <div>
+            <h1 className="text-lg font-semibold text-gray-900">OT Asset Inventory</h1>
+            <p className="text-xs text-gray-500">CISA Compliance Platform</p>
+          </div>
+        </div>
+      </div>
       <nav className="p-4">
         <div className="space-y-2">
           {navigationItems.map((item) => {
@@ -80,12 +95,13 @@ export default function Sidebar() {
               <Link key={item.name} href={item.href}>
                 <a
                   className={cn(
-                    "flex items-center px-4 py-2 text-sm font-medium rounded-lg transition-colors",
+                    "flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors",
                     isActive
                       ? "text-primary bg-blue-50"
                       : "text-gray-700 hover:text-primary hover:bg-gray-100"
                   )}
                   data-testid={item.testId}
+                  onClick={handleNavigation}
                 >
                   <IconComponent className="mr-3 h-5 w-5" />
                   {item.name}
@@ -108,12 +124,13 @@ export default function Sidebar() {
                 <Link key={item.name} href={item.href}>
                   <a
                     className={cn(
-                      "flex items-center px-4 py-2 text-sm font-medium rounded-lg transition-colors",
+                      "flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors",
                       isActive
                         ? "text-primary bg-blue-50"
                         : "text-gray-700 hover:text-primary hover:bg-gray-100"
                     )}
                     data-testid={item.testId}
+                    onClick={handleNavigation}
                   >
                     <IconComponent className="mr-3 h-5 w-5" />
                     {item.name}
