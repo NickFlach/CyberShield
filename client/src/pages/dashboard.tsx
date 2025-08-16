@@ -20,7 +20,14 @@ export default function Dashboard() {
     queryKey: ["/api/activities"],
   });
 
-  const { data: stats, isLoading: statsLoading } = useQuery({
+  const { data: stats, isLoading: statsLoading } = useQuery<{
+    total: number;
+    critical: number;
+    medium: number;
+    low: number;
+    complianceRate: number;
+    pendingReviews: number;
+  }>({
     queryKey: ["/api/stats"],
   });
 

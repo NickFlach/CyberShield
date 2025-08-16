@@ -10,16 +10,20 @@ import AssetRegistry from "@/pages/asset-registry";
 import TaxonomyBuilder from "@/pages/taxonomy-builder";
 import CriticalityAssessment from "@/pages/criticality-assessment";
 import ReportsExport from "@/pages/reports-export";
+import AuthPage from "@/pages/auth-page";
+import { AuthProvider } from "@/hooks/use-auth";
+import { ProtectedRoute } from "@/lib/protected-route";
 
 function Router() {
   return (
     <Switch>
-      <Route path="/" component={Dashboard} />
-      <Route path="/six-step-process" component={SixStepProcess} />
-      <Route path="/asset-registry" component={AssetRegistry} />
-      <Route path="/taxonomy-builder" component={TaxonomyBuilder} />
-      <Route path="/criticality-assessment" component={CriticalityAssessment} />
-      <Route path="/reports-export" component={ReportsExport} />
+      <ProtectedRoute path="/" component={Dashboard} />
+      <ProtectedRoute path="/six-step-process" component={SixStepProcess} />
+      <ProtectedRoute path="/asset-registry" component={AssetRegistry} />
+      <ProtectedRoute path="/taxonomy-builder" component={TaxonomyBuilder} />
+      <ProtectedRoute path="/criticality-assessment" component={CriticalityAssessment} />
+      <ProtectedRoute path="/reports-export" component={ReportsExport} />
+      <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
     </Switch>
   );
@@ -28,10 +32,12 @@ function Router() {
 function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <TooltipProvider>
-        <Toaster />
-        <Router />
-      </TooltipProvider>
+      <AuthProvider>
+        <TooltipProvider>
+          <Toaster />
+          <Router />
+        </TooltipProvider>
+      </AuthProvider>
     </QueryClientProvider>
   );
 }

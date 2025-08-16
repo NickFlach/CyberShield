@@ -1,4 +1,6 @@
 import {
+  type User,
+  type InsertUser,
   type Asset,
   type InsertAsset,
   type TaxonomyZone,
@@ -11,10 +13,31 @@ import {
   type InsertProcessStep,
   type Activity,
   type InsertActivity,
+  users,
+  assets,
+  taxonomyZones,
+  taxonomyConduits,
+  assetZoneAssignments,
+  processSteps,
+  activities,
 } from "@shared/schema";
-import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq, sql } from "drizzle-orm";
+import session from "express-session";
+import connectPg from "connect-pg-simple";
+import { pool } from "./db";
+
+const PostgresSessionStore = connectPg(session);
 
 export interface IStorage {
+  // User operations
+  getUser(id: number): Promise<User | undefined>;
+  getUserByUsername(username: string): Promise<User | undefined>;
+  createUser(user: InsertUser): Promise<User>;
+
+  // Session store
+  sessionStore: session.Store;
+
   // Asset operations
   getAssets(): Promise<Asset[]>;
   getAsset(id: string): Promise<Asset | undefined>;
@@ -65,25 +88,41 @@ export interface IStorage {
   }>;
 }
 
-export class MemStorage implements IStorage {
-  private assets: Map<string, Asset>;
-  private taxonomyZones: Map<string, TaxonomyZone>;
-  private taxonomyConduits: Map<string, TaxonomyConduit>;
-  private assetZoneAssignments: Map<string, AssetZoneAssignment>;
-  private processSteps: Map<string, ProcessStep>;
-  private activities: Map<string, Activity>;
+export class DatabaseStorage implements IStorage {
+  sessionStore: session.Store;
 
   constructor() {
-    this.assets = new Map();
-    this.taxonomyZones = new Map();
-    this.taxonomyConduits = new Map();
-    this.assetZoneAssignments = new Map();
-    this.processSteps = new Map();
-    this.activities = new Map();
-    this.initializeDefaultData();
+    this.sessionStore = new PostgresSessionStore({ 
+      pool, 
+      createTableIfMissing: true 
+    });
   }
 
-  private initializeDefaultData() {
+  // User operations
+  async getUser(id: number): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.id, id));
+    return user || undefined;
+  }
+
+  async getUserByUsername(username: string): Promise<User | undefined> {
+    const [user] = await db.select().from(users).where(eq(users.username, username));
+    return user || undefined;
+  }
+
+  async createUser(insertUser: InsertUser): Promise<User> {
+    const [user] = await db
+      .insert(users)
+      .values(insertUser)
+      .returning();
+    return user;
+  }
+  async initializeDefaultData() {
+    // Check if process steps already exist
+    const existingSteps = await this.getProcessSteps();
+    if (existingSteps.length > 0) {
+      return; // Already initialized
+    }
+
     // Initialize default process steps
     const defaultSteps: InsertProcessStep[] = [
       {
@@ -126,42 +165,41 @@ export class MemStorage implements IStorage {
       },
     ];
 
-    defaultSteps.forEach(async (step) => {
+    for (const step of defaultSteps) {
       await this.createProcessStep(step);
-    });
+    }
   }
 
   // Asset operations
   async getAssets(): Promise<Asset[]> {
-    return Array.from(this.assets.values()).sort((a, b) => 
-      new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
-    );
+    const allAssets = await db.select().from(assets);
+    return allAssets.sort((a, b) => new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime());
   }
 
   async getAsset(id: string): Promise<Asset | undefined> {
-    return this.assets.get(id);
+    const [asset] = await db.select().from(assets).where(eq(assets.id, id));
+    return asset || undefined;
   }
 
   async getAssetByAssetNumber(assetNumber: string): Promise<Asset | undefined> {
-    return Array.from(this.assets.values()).find(asset => asset.assetNumber === assetNumber);
+    const [asset] = await db.select().from(assets).where(eq(assets.assetNumber, assetNumber));
+    return asset || undefined;
   }
 
   async createAsset(insertAsset: InsertAsset): Promise<Asset> {
-    const id = randomUUID();
-    const now = new Date();
-    const asset: Asset = {
-      ...insertAsset,
-      id,
-      createdAt: now,
-      updatedAt: now,
-    };
-    this.assets.set(id, asset);
+    const [asset] = await db
+      .insert(assets)
+      .values({
+        ...insertAsset,
+        protocols: insertAsset.protocols || []
+      })
+      .returning();
 
     // Create activity log
     await this.createActivity({
       type: "asset_added",
       description: `New asset ${asset.assetNumber} added to inventory`,
-      entityId: id,
+      entityId: asset.id,
       entityType: "asset",
     });
 
@@ -169,54 +207,55 @@ export class MemStorage implements IStorage {
   }
 
   async updateAsset(id: string, updateData: Partial<InsertAsset>): Promise<Asset | undefined> {
-    const existing = this.assets.get(id);
-    if (!existing) return undefined;
+    const [updated] = await db
+      .update(assets)
+      .set({
+        ...updateData,
+        protocols: updateData.protocols || undefined,
+        updatedAt: new Date()
+      })
+      .where(eq(assets.id, id))
+      .returning();
 
-    const updated: Asset = {
-      ...existing,
-      ...updateData,
-      updatedAt: new Date(),
-    };
-    this.assets.set(id, updated);
+    if (updated) {
+      // Create activity log
+      await this.createActivity({
+        type: "asset_updated",
+        description: `Asset ${updated.assetNumber} was updated`,
+        entityId: id,
+        entityType: "asset",
+      });
+    }
 
-    // Create activity log
-    await this.createActivity({
-      type: "asset_updated",
-      description: `Asset ${updated.assetNumber} was updated`,
-      entityId: id,
-      entityType: "asset",
-    });
-
-    return updated;
+    return updated || undefined;
   }
 
   async deleteAsset(id: string): Promise<boolean> {
-    return this.assets.delete(id);
+    const result = await db.delete(assets).where(eq(assets.id, id));
+    return result.rowCount !== null && result.rowCount > 0;
   }
 
   // Taxonomy Zone operations
   async getTaxonomyZones(): Promise<TaxonomyZone[]> {
-    return Array.from(this.taxonomyZones.values());
+    return await db.select().from(taxonomyZones);
   }
 
   async getTaxonomyZone(id: string): Promise<TaxonomyZone | undefined> {
-    return this.taxonomyZones.get(id);
+    const [zone] = await db.select().from(taxonomyZones).where(eq(taxonomyZones.id, id));
+    return zone || undefined;
   }
 
   async createTaxonomyZone(insertZone: InsertTaxonomyZone): Promise<TaxonomyZone> {
-    const id = randomUUID();
-    const zone: TaxonomyZone = {
-      ...insertZone,
-      id,
-      createdAt: new Date(),
-    };
-    this.taxonomyZones.set(id, zone);
+    const [zone] = await db
+      .insert(taxonomyZones)
+      .values(insertZone)
+      .returning();
 
     // Create activity log
     await this.createActivity({
       type: "taxonomy_created",
       description: `New zone "${zone.name}" created`,
-      entityId: id,
+      entityId: zone.id,
       entityType: "zone",
     });
 
@@ -224,139 +263,124 @@ export class MemStorage implements IStorage {
   }
 
   async updateTaxonomyZone(id: string, updateData: Partial<InsertTaxonomyZone>): Promise<TaxonomyZone | undefined> {
-    const existing = this.taxonomyZones.get(id);
-    if (!existing) return undefined;
-
-    const updated: TaxonomyZone = {
-      ...existing,
-      ...updateData,
-    };
-    this.taxonomyZones.set(id, updated);
-    return updated;
+    const [updated] = await db
+      .update(taxonomyZones)
+      .set(updateData)
+      .where(eq(taxonomyZones.id, id))
+      .returning();
+    return updated || undefined;
   }
 
   async deleteTaxonomyZone(id: string): Promise<boolean> {
-    return this.taxonomyZones.delete(id);
+    const result = await db.delete(taxonomyZones).where(eq(taxonomyZones.id, id));
+    return result.rowCount !== null && result.rowCount > 0;
   }
 
   // Taxonomy Conduit operations
   async getTaxonomyConduits(): Promise<TaxonomyConduit[]> {
-    return Array.from(this.taxonomyConduits.values());
+    return await db.select().from(taxonomyConduits);
   }
 
   async getTaxonomyConduit(id: string): Promise<TaxonomyConduit | undefined> {
-    return this.taxonomyConduits.get(id);
+    const [conduit] = await db.select().from(taxonomyConduits).where(eq(taxonomyConduits.id, id));
+    return conduit || undefined;
   }
 
   async createTaxonomyConduit(insertConduit: InsertTaxonomyConduit): Promise<TaxonomyConduit> {
-    const id = randomUUID();
-    const conduit: TaxonomyConduit = {
-      ...insertConduit,
-      id,
-      createdAt: new Date(),
-    };
-    this.taxonomyConduits.set(id, conduit);
+    const [conduit] = await db
+      .insert(taxonomyConduits)
+      .values({
+        ...insertConduit,
+        protocols: insertConduit.protocols || []
+      })
+      .returning();
     return conduit;
   }
 
   async updateTaxonomyConduit(id: string, updateData: Partial<InsertTaxonomyConduit>): Promise<TaxonomyConduit | undefined> {
-    const existing = this.taxonomyConduits.get(id);
-    if (!existing) return undefined;
-
-    const updated: TaxonomyConduit = {
-      ...existing,
-      ...updateData,
-    };
-    this.taxonomyConduits.set(id, updated);
-    return updated;
+    const [updated] = await db
+      .update(taxonomyConduits)
+      .set({
+        ...updateData,
+        protocols: updateData.protocols || undefined
+      })
+      .where(eq(taxonomyConduits.id, id))
+      .returning();
+    return updated || undefined;
   }
 
   async deleteTaxonomyConduit(id: string): Promise<boolean> {
-    return this.taxonomyConduits.delete(id);
+    const result = await db.delete(taxonomyConduits).where(eq(taxonomyConduits.id, id));
+    return result.rowCount !== null && result.rowCount > 0;
   }
 
   // Asset Zone Assignment operations
   async getAssetZoneAssignments(): Promise<AssetZoneAssignment[]> {
-    return Array.from(this.assetZoneAssignments.values());
+    return await db.select().from(assetZoneAssignments);
   }
 
   async getAssetZoneAssignmentsByAsset(assetId: string): Promise<AssetZoneAssignment[]> {
-    return Array.from(this.assetZoneAssignments.values()).filter(
-      assignment => assignment.assetId === assetId
-    );
+    return await db.select().from(assetZoneAssignments).where(eq(assetZoneAssignments.assetId, assetId));
   }
 
   async getAssetZoneAssignmentsByZone(zoneId: string): Promise<AssetZoneAssignment[]> {
-    return Array.from(this.assetZoneAssignments.values()).filter(
-      assignment => assignment.zoneId === zoneId
-    );
+    return await db.select().from(assetZoneAssignments).where(eq(assetZoneAssignments.zoneId, zoneId));
   }
 
   async createAssetZoneAssignment(insertAssignment: InsertAssetZoneAssignment): Promise<AssetZoneAssignment> {
-    const id = randomUUID();
-    const assignment: AssetZoneAssignment = {
-      ...insertAssignment,
-      id,
-      assignedAt: new Date(),
-    };
-    this.assetZoneAssignments.set(id, assignment);
+    const [assignment] = await db
+      .insert(assetZoneAssignments)
+      .values(insertAssignment)
+      .returning();
     return assignment;
   }
 
   async deleteAssetZoneAssignment(id: string): Promise<boolean> {
-    return this.assetZoneAssignments.delete(id);
+    const result = await db.delete(assetZoneAssignments).where(eq(assetZoneAssignments.id, id));
+    return result.rowCount !== null && result.rowCount > 0;
   }
 
   // Process Step operations
   async getProcessSteps(): Promise<ProcessStep[]> {
-    return Array.from(this.processSteps.values()).sort((a, b) => 
-      parseInt(a.stepNumber) - parseInt(b.stepNumber)
-    );
+    const steps = await db.select().from(processSteps);
+    return steps.sort((a, b) => parseInt(a.stepNumber) - parseInt(b.stepNumber));
   }
 
   async getProcessStep(id: string): Promise<ProcessStep | undefined> {
-    return this.processSteps.get(id);
+    const [step] = await db.select().from(processSteps).where(eq(processSteps.id, id));
+    return step || undefined;
   }
 
   async createProcessStep(insertStep: InsertProcessStep): Promise<ProcessStep> {
-    const id = randomUUID();
-    const step: ProcessStep = {
-      ...insertStep,
-      id,
-      updatedAt: new Date(),
-    };
-    this.processSteps.set(id, step);
+    const [step] = await db
+      .insert(processSteps)
+      .values(insertStep)
+      .returning();
     return step;
   }
 
   async updateProcessStep(id: string, updateData: Partial<InsertProcessStep>): Promise<ProcessStep | undefined> {
-    const existing = this.processSteps.get(id);
-    if (!existing) return undefined;
-
-    const updated: ProcessStep = {
-      ...existing,
-      ...updateData,
-      updatedAt: new Date(),
-    };
-    this.processSteps.set(id, updated);
-    return updated;
+    const [updated] = await db
+      .update(processSteps)
+      .set({ ...updateData, updatedAt: new Date() })
+      .where(eq(processSteps.id, id))
+      .returning();
+    return updated || undefined;
   }
 
   // Activity operations
   async getActivities(): Promise<Activity[]> {
-    return Array.from(this.activities.values()).sort((a, b) => 
-      new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    ).slice(0, 20); // Return last 20 activities
+    const allActivities = await db.select().from(activities);
+    return allActivities
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 20); // Return last 20 activities
   }
 
   async createActivity(insertActivity: InsertActivity): Promise<Activity> {
-    const id = randomUUID();
-    const activity: Activity = {
-      ...insertActivity,
-      id,
-      createdAt: new Date(),
-    };
-    this.activities.set(id, activity);
+    const [activity] = await db
+      .insert(activities)
+      .values(insertActivity)
+      .returning();
     return activity;
   }
 
@@ -369,15 +393,15 @@ export class MemStorage implements IStorage {
     complianceRate: number;
     pendingReviews: number;
   }> {
-    const assets = Array.from(this.assets.values());
-    const total = assets.length;
-    const critical = assets.filter(a => a.criticality === "critical").length;
-    const medium = assets.filter(a => a.criticality === "medium").length;
-    const low = assets.filter(a => a.criticality === "low").length;
-    const pendingReviews = assets.filter(a => a.status === "maintenance" || !a.logging).length;
+    const allAssets = await this.getAssets();
+    const total = allAssets.length;
+    const critical = allAssets.filter(a => a.criticality === "critical").length;
+    const medium = allAssets.filter(a => a.criticality === "medium").length;
+    const low = allAssets.filter(a => a.criticality === "low").length;
+    const pendingReviews = allAssets.filter(a => a.status === "maintenance" || !a.logging).length;
     
     // Calculate compliance rate based on completeness of data
-    const compliantAssets = assets.filter(asset => 
+    const compliantAssets = allAssets.filter(asset => 
       asset.assetNumber && 
       asset.hostname && 
       asset.ipAddress && 
@@ -403,4 +427,7 @@ export class MemStorage implements IStorage {
   }
 }
 
-export const storage = new MemStorage();
+export const storage = new DatabaseStorage();
+
+// Initialize default data when the module loads
+storage.initializeDefaultData().catch(console.error);

@@ -2,9 +2,20 @@ import type { Express } from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { insertAssetSchema, insertTaxonomyZoneSchema, insertTaxonomyConduitSchema, insertAssetZoneAssignmentSchema, insertProcessStepSchema } from "@shared/schema";
+import { setupAuth } from "./auth";
 import { z } from "zod";
 
+// Auth middleware
+function requireAuth(req: any, res: any, next: any) {
+  if (!req.isAuthenticated()) {
+    return res.status(401).json({ message: "Authentication required" });
+  }
+  next();
+}
+
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Setup authentication
+  setupAuth(app);
   
   // Asset routes
   app.get("/api/assets", async (req, res) => {
