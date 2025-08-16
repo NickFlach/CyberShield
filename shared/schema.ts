@@ -118,8 +118,19 @@ export const insertActivitySchema = createInsertSchema(activities).omit({
   createdAt: true,
 });
 
+// Safe user response schema (excludes password)
+export const safeUserSchema = z.object({
+  id: z.number(),
+  username: z.string(),
+  email: z.string().nullable().optional(),
+  role: z.string(),
+  createdAt: z.date(),
+  updatedAt: z.date(),
+});
+
 // Types
 export type User = typeof users.$inferSelect;
+export type SafeUser = z.infer<typeof safeUserSchema>;
 export type InsertUser = z.infer<typeof insertUserSchema>;
 
 export type Asset = typeof assets.$inferSelect;

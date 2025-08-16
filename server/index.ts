@@ -6,6 +6,43 @@ const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
 
+// Sensitive paths that should not have response data logged
+const SENSITIVE_PATHS = [
+  '/api/login',
+  '/api/register',
+  '/api/user'
+];
+
+// Helper function to sanitize log data
+function sanitizeLogData(data: any, path: string): any {
+  if (!data || typeof data !== 'object') return data;
+  
+  // For sensitive auth paths, only log non-sensitive fields
+  if (SENSITIVE_PATHS.some(sensitivePath => path.startsWith(sensitivePath))) {
+    if (data.id && data.username) {
+      return { id: data.id, username: data.username, role: data.role };
+    }
+  }
+  
+  // For other responses, remove any password fields
+  if (Array.isArray(data)) {
+    return data.map(item => {
+      if (item && typeof item === 'object' && 'password' in item) {
+        const { password, ...sanitized } = item;
+        return sanitized;
+      }
+      return item;
+    });
+  }
+  
+  if ('password' in data) {
+    const { password, ...sanitized } = data;
+    return sanitized;
+  }
+  
+  return data;
+}
+
 app.use((req, res, next) => {
   const start = Date.now();
   const path = req.path;
@@ -22,7 +59,8 @@ app.use((req, res, next) => {
     if (path.startsWith("/api")) {
       let logLine = `${req.method} ${path} ${res.statusCode} in ${duration}ms`;
       if (capturedJsonResponse) {
-        logLine += ` :: ${JSON.stringify(capturedJsonResponse)}`;
+        const sanitizedResponse = sanitizeLogData(capturedJsonResponse, path);
+        logLine += ` :: ${JSON.stringify(sanitizedResponse)}`;
       }
 
       if (logLine.length > 80) {
