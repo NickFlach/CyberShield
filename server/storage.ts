@@ -123,27 +123,25 @@ export class DatabaseStorage implements IStorage {
       return; // Already initialized
     }
 
-    // Initialize default process steps
+    // Initialize default process steps - all start as pending
     const defaultSteps: InsertProcessStep[] = [
       {
         stepNumber: "1",
         name: "Define Scope",
         description: "Define governance over asset management and assign roles",
-        status: "completed",
-        completedAt: new Date(Date.now() - 86400000 * 7), // 7 days ago
+        status: "pending",
       },
       {
         stepNumber: "2",
         name: "Identify Assets",
         description: "Conduct physical inspection and logical survey",
-        status: "completed",
-        completedAt: new Date(Date.now() - 86400000 * 5), // 5 days ago
+        status: "pending",
       },
       {
         stepNumber: "3",
         name: "Create Taxonomy",
         description: "Categorize assets and create organizational structure",
-        status: "in_progress",
+        status: "pending",
       },
       {
         stepNumber: "4",
