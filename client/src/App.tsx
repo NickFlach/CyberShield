@@ -11,6 +11,8 @@ import TaxonomyBuilder from "@/pages/taxonomy-builder";
 import CriticalityAssessment from "@/pages/criticality-assessment";
 import ReportsExport from "@/pages/reports-export";
 import AuthPage from "@/pages/auth-page";
+import CisaGuidelines from "@/pages/cisa-guidelines";
+import Documentation from "@/pages/documentation";
 import { AuthProvider } from "@/hooks/use-auth";
 import { ProtectedRoute } from "@/lib/protected-route";
 
@@ -23,6 +25,8 @@ function Router() {
       <ProtectedRoute path="/taxonomy-builder" component={TaxonomyBuilder} />
       <ProtectedRoute path="/criticality-assessment" component={CriticalityAssessment} />
       <ProtectedRoute path="/reports-export" component={ReportsExport} />
+      <ProtectedRoute path="/cisa-guidelines" component={CisaGuidelines} />
+      <ProtectedRoute path="/documentation" component={Documentation} />
       <Route path="/auth" component={AuthPage} />
       <Route component={NotFound} />
     </Switch>

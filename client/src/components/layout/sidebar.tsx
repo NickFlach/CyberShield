@@ -93,9 +93,9 @@ export default function Sidebar({ className, onNavigate }: { className?: string;
             
             return (
               <Link key={item.name} href={item.href}>
-                <a
+                <div
                   className={cn(
-                    "flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors",
+                    "flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors cursor-pointer",
                     isActive
                       ? "text-primary bg-blue-50"
                       : "text-gray-700 hover:text-primary hover:bg-gray-100"
@@ -105,7 +105,7 @@ export default function Sidebar({ className, onNavigate }: { className?: string;
                 >
                   <IconComponent className="mr-3 h-5 w-5" />
                   {item.name}
-                </a>
+                </div>
               </Link>
             );
           })}
@@ -122,9 +122,9 @@ export default function Sidebar({ className, onNavigate }: { className?: string;
               
               return (
                 <Link key={item.name} href={item.href}>
-                  <a
+                  <div
                     className={cn(
-                      "flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors",
+                      "flex items-center px-4 py-3 text-sm font-medium rounded-lg transition-colors cursor-pointer",
                       isActive
                         ? "text-primary bg-blue-50"
                         : "text-gray-700 hover:text-primary hover:bg-gray-100"
@@ -134,7 +134,7 @@ export default function Sidebar({ className, onNavigate }: { className?: string;
                   >
                     <IconComponent className="mr-3 h-5 w-5" />
                     {item.name}
-                  </a>
+                  </div>
                 </Link>
               );
             })}
