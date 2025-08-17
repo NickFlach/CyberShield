@@ -1,15 +1,60 @@
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { type ProcessStep } from "@shared/schema";
 import Header from "@/components/layout/header";
 import Sidebar from "@/components/layout/sidebar";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { CheckCircle, Clock, AlertCircle } from "lucide-react";
+import { apiRequest, queryClient } from "@/lib/queryClient";
+import { useToast } from "@/hooks/use-toast";
 
 export default function SixStepProcess() {
+  const { toast } = useToast();
   const { data: processSteps = [], isLoading } = useQuery<ProcessStep[]>({
     queryKey: ["/api/process-steps"],
   });
+
+  const updateStepMutation = useMutation({
+    mutationFn: async ({ stepId, updates }: { stepId: string; updates: Partial<ProcessStep> }) => {
+      const res = await apiRequest("PATCH", `/api/process-steps/${stepId}`, updates);
+      return await res.json();
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["/api/process-steps"] });
+      toast({
+        title: "Step updated",
+        description: "Process step has been updated successfully.",
+      });
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Update failed",
+        description: error.message,
+        variant: "destructive",
+      });
+    },
+  });
+
+  const handleStartStep = (step: ProcessStep) => {
+    updateStepMutation.mutate({
+      stepId: step.id,
+      updates: {
+        status: "in_progress",
+        updatedAt: new Date(),
+      },
+    });
+  };
+
+  const handleCompleteStep = (step: ProcessStep) => {
+    updateStepMutation.mutate({
+      stepId: step.id,
+      updates: {
+        status: "completed",
+        completedAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+  };
 
   const getStatusIcon = (status: string) => {
     switch (status) {
@@ -95,19 +140,23 @@ export default function SixStepProcess() {
                     </p>
                   )}
                   {step.status === "in_progress" && (
-                    <div className="mt-4">
+                    <div className="mt-4 flex gap-2">
                       <button 
-                        className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
-                        data-testid={`button-continue-step-${step.stepNumber}`}
+                        className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+                        onClick={() => handleCompleteStep(step)}
+                        disabled={updateStepMutation.isPending}
+                        data-testid={`button-complete-step-${step.stepNumber}`}
                       >
-                        Continue Step {step.stepNumber}
+                        Complete Step {step.stepNumber}
                       </button>
                     </div>
                   )}
                   {step.status === "pending" && index === processSteps.findIndex(s => s.status !== "completed") && (
                     <div className="mt-4">
                       <button 
-                        className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700"
+                        className="bg-primary text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-blue-700 disabled:opacity-50"
+                        onClick={() => handleStartStep(step)}
+                        disabled={updateStepMutation.isPending}
                         data-testid={`button-start-step-${step.stepNumber}`}
                       >
                         Start Step {step.stepNumber}
